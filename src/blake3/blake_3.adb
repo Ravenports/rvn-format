@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: ISC
 --  Reference: /License.txt
 
+with Ada.IO_Exceptions;
 with Ada.Streams.Stream_IO;
 with Ada.Unchecked_Conversion;
 
@@ -209,9 +210,18 @@ package body Blake_3 is
 
    begin
       Blake_3.b3_init (hasher'Unchecked_Access);
-      Ada.Streams.Stream_IO.Open (File,
-                                  Mode => Ada.Streams.Stream_IO.In_File,
-                                  Name => path);
+      for attempt in 1 .. 3 loop
+         begin
+            Ada.Streams.Stream_IO.Open (File, Ada.Streams.Stream_IO.In_File, path);
+            exit;
+         exception
+            when Ada.IO_Exceptions.Use_Error =>
+               if attempt = 3 then
+                  raise;
+               end if;
+               delay 0.1;
+         end;
+      end loop;
       loop
          Ada.Streams.Stream_IO.Read (File, Item => Buffer, Last => LastSE);
          declare
@@ -229,6 +239,12 @@ package body Blake_3 is
       end loop;
       Ada.Streams.Stream_IO.Close (File);
       return Blake_3.b3_finalize (hasher'Unchecked_Access);
+   exception
+      when others =>
+         if Ada.Streams.Stream_IO.Is_Open (File) then
+            Ada.Streams.Stream_IO.Close (File);
+         end if;
+         return blake3_hash'(others => Character'First);
    end file_digest;
 
 end Blake_3;
